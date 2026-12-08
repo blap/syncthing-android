@@ -22,6 +22,10 @@ on:
         description: 'Gradle options'
         required: false
         type: string
+      syncthingCoreBranch:
+        description: 'Branch of blap/syncthing to track for the native core: the build uses its latest v*-plus.* release tag, falling back to the branch head when no such tag exists yet (empty = submodule as checked out)'
+        required: false
+        type: string
 
 jobs:
   build:
@@ -34,6 +38,27 @@ jobs:
           submodules: true
           fetch-depth: 0
           ref: ${{ inputs.checkoutRef }}
+
+      - name: Use plus core instead of upstream
+        if: ${{ inputs.syncthingCoreBranch != '' }}
+        run: |
+          set -eu
+          git config --global --add safe.directory '*'
+          cd syncthing/src/github.com/syncthing/syncthing
+          git fetch origin --tags
+          # Latest plus release tag (v*-plus.*), never a fixed one. Upstream
+          # tags (v2.2.0, ...) point at upstream code, so they are not
+          # candidates. While no plus tag exists yet, use the branch head.
+          LATEST_TAG=$(git tag --list 'v*-plus.*' --sort=-v:refname | head -n 1)
+          if [ -n "$LATEST_TAG" ]; then
+            echo "Using latest plus release tag: $LATEST_TAG"
+            git checkout "tags/$LATEST_TAG"
+          else
+            echo "No plus release tag found; using ${{ inputs.syncthingCoreBranch }} branch head"
+            git fetch origin "${{ inputs.syncthingCoreBranch }}"
+            git checkout FETCH_HEAD
+          fi
+          echo "Native core is now at: $(git rev-parse HEAD) ($(git describe --always))"
 
       - name: Override applicationId
         if: ${{ inputs.applicationId != '' }}

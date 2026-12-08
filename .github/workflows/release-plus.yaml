@@ -1,0 +1,67 @@
+name: Release Plus
+
+# Builds the APKs with the plus core (blap/syncthing: its latest
+# v*-plus.* release tag, or the plus branch head while no tag exists)
+# and publishes them to the GitHub Release of the tag, e.g. v2.2.0-plus.1.
+# The APKs are signed with the public debug key (see the sign job): good
+# enough to install and test, but not a release signature. Real release
+# signing needs the owner's keystore in the prod environment secrets,
+# like upstream's release-app.yaml does.
+permissions:
+  contents: write
+
+on:
+  push:
+    tags:
+      - 'v*-plus.*'
+
+concurrency:
+  group: release-plus
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Release
+    uses: ./.github/workflows/common-build.yaml
+    with:
+      applicationId: "com.github.catfriend1.syncthingfork"
+      buildType: "Release"
+      checkoutRef: ${{ github.ref_name }}
+      syncthingCoreBranch: "plus"
+
+  sign:
+    name: Sign with debug key
+    needs: build
+    uses: ./.github/workflows/common-sign.yaml
+    with:
+      applicationId: "com.github.catfriend1.syncthingfork"
+      buildType: "debug"
+      environmentName: "dev-sign-untrusted"
+
+  release:
+    name: Create release and attach APKs
+    needs: sign
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
+
+      - name: Download signed APKs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-com.github.catfriend1.syncthingfork
+          path: ./artifacts
+
+      - name: Create release
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
+        with:
+          tag: ${{ github.ref_name }}
+          artifacts: "./artifacts/*.apk"
+          artifactErrorsFailBuild: true
+          name: Syncthing-Fork ${{ github.ref_name }}
+          bodyFile: "app/src/main/play/release-notes/en-US/default.txt"
+          prerelease: ${{ contains(github.ref_name, '-rc.') }}
+          draft: false

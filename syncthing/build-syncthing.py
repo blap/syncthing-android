@@ -14,7 +14,11 @@ PLATFORM_DIRS = {
 }
 
 # Leave empty to auto-detect version by 'git describe'.
-FORCE_DISPLAY_SYNCTHING_VERSION = ''
+# Forced to 2.2.0 because the plus branch is built on flat commits: its
+# git history does not contain the v2.2.0-rc.1 tag, so 'git describe'
+# reports 2.0.3 (2.1.7 with upstream tags fetched) and the version
+# check below would fail.
+FORCE_DISPLAY_SYNCTHING_VERSION = '2.2.0'
 FILENAME_SYNCTHING_BINARY = 'libsyncthingnative.so'
 
 BUILD_TARGETS = [

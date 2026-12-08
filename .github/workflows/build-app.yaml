@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - main
+      - plus
   workflow_dispatch:
 
 jobs:
@@ -16,6 +17,7 @@ jobs:
     uses: ./.github/workflows/common-build.yaml
     with:
       buildType: "Debug"
+      syncthingCoreBranch: ${{ github.ref_name == 'plus' && 'plus' || '' }}
 
   sign:
     name: Sign
