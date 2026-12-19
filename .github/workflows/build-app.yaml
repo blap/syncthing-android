@@ -4,11 +4,12 @@ permissions:
   contents: read
 
 on:
+  # plus pushes are left to release-plus.yaml, which cuts the tag and
+  # publishes the APKs; building it here too would only duplicate the CI.
   pull_request:
   push:
     branches:
       - main
-      - plus
   workflow_dispatch:
 
 jobs:
