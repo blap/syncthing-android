@@ -2,11 +2,16 @@ name: Release Plus
 
 # Builds the APKs with the plus core (blap/syncthing: its latest
 # v*-plus.* release tag, or the plus branch head while no tag exists)
-# and publishes them to the GitHub Release of the tag, e.g. v2.2.0-plus.1.
+# and publishes them to the GitHub Release of the tag.
 # The APKs are signed with the public debug key (see the sign job): good
 # enough to install and test, but not a release signature. Real release
 # signing needs the owner's keystore in the prod environment secrets,
 # like upstream's release-app.yaml does.
+#
+# A push to the plus branch cuts its own tag, so the branch always has a
+# tagged commit and a release: v<version-name>-plus.N, with N one past the
+# highest tag already cut for that same version-name, or 1 when that
+# version has never been tagged. Tag pushes are built as they are.
 permissions:
   contents: write
 
@@ -14,19 +19,68 @@ on:
   push:
     tags:
       - 'v*-plus.*'
+    branches:
+      - plus
 
 concurrency:
   group: release-plus
   cancel-in-progress: false
 
 jobs:
+  tag:
+    name: Cut plus tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.compute.outputs.tag }}
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Compute and push tag
+        id: compute
+        run: |
+          set -eu
+          case "${GITHUB_REF}" in
+            refs/tags/*)
+              TAG="${GITHUB_REF_NAME}"
+              echo "Tag push: building ${TAG} as it is"
+              ;;
+            *)
+              VERSION=$(grep -m1 '^version-name' gradle/libs.versions.toml | sed -E 's/.*"([^"]+)".*/\1/')
+              if [ -z "${VERSION}" ]; then
+                echo "::error::version-name not found in gradle/libs.versions.toml"
+                exit 1
+              fi
+              LAST_N=$(git tag --list "v${VERSION}-plus.*" | sed -nE 's/.*-plus\.([0-9]+)$/\1/p' | sort -n | tail -n 1)
+              if [ -n "${LAST_N}" ]; then
+                N=$(( LAST_N + 1 ))
+              else
+                N=1
+              fi
+              TAG="v${VERSION}-plus.${N}"
+              if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+                echo "::error::Tag ${TAG} already exists"
+                exit 1
+              fi
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a "${TAG}" -m "Release ${TAG}"
+              git push origin "refs/tags/${TAG}"
+              echo "Cut ${TAG} at $(git rev-parse HEAD)"
+              ;;
+          esac
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
   build:
     name: Build Release
+    needs: tag
     uses: ./.github/workflows/common-build.yaml
     with:
       applicationId: "com.github.catfriend1.syncthingfork"
       buildType: "Release"
-      checkoutRef: ${{ github.ref_name }}
+      checkoutRef: ${{ needs.tag.outputs.tag }}
       syncthingCoreBranch: "plus"
 
   sign:
@@ -40,14 +94,14 @@ jobs:
 
   release:
     name: Create release and attach APKs
-    needs: sign
+    needs: [sign, tag]
     runs-on: ubuntu-latest
     steps:
       - name: Code checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ github.ref_name }}
+          ref: ${{ needs.tag.outputs.tag }}
 
       - name: Download signed APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -58,10 +112,13 @@ jobs:
       - name: Create release
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
-          tag: ${{ github.ref_name }}
+          tag: ${{ needs.tag.outputs.tag }}
+          # The tag job pushed the tag already, so this only steers what the
+          # release page shows as its target.
+          targetCommitish: "plus"
           artifacts: "./artifacts/*.apk"
           artifactErrorsFailBuild: true
-          name: Syncthing-Fork ${{ github.ref_name }}
+          name: Syncthing-Fork ${{ needs.tag.outputs.tag }}
           bodyFile: "app/src/main/play/release-notes/en-US/default.txt"
-          prerelease: ${{ contains(github.ref_name, '-rc.') }}
+          prerelease: ${{ contains(needs.tag.outputs.tag, '-rc.') }}
           draft: false
