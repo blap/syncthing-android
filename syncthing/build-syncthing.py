@@ -14,11 +14,13 @@ PLATFORM_DIRS = {
 }
 
 # Leave empty to auto-detect version by 'git describe'.
-# Forced to 2.2.0 because the plus branch is built on flat commits: its
-# git history does not contain the v2.2.0-rc.1 tag, so 'git describe'
-# reports 2.0.3 (2.1.7 with upstream tags fetched) and the version
-# check below would fail.
-FORCE_DISPLAY_SYNCTHING_VERSION = '2.2.0'
+# Auto-detection is what the plus builds want: the workflow checks the core out
+# at one of blap/syncthing's own annotated plus release tags, so 'git describe'
+# names that tag, and its base version is kept equal to the app's version-name.
+# A fixed value here used to paper over a core whose tags did not reach the
+# branch's content; it then goes stale at the next bump and the check below
+# fails with a version the binaries do not have.
+FORCE_DISPLAY_SYNCTHING_VERSION = ''
 FILENAME_SYNCTHING_BINARY = 'libsyncthingnative.so'
 
 BUILD_TARGETS = [
